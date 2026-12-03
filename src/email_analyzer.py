@@ -1,42 +1,27 @@
 
 import re
+import sys
+from pathlib import Path
 from email.utils import parseaddr
 from urllib.parse import urlparse
 
-# =====================================
-# PHISHGUARD v2.0
-# Automated Email Risk Assessment
-# =====================================
-
-# STEP 1: Read email sample
-
-with open("samples/suspicious_email.txt", "r", encoding="utf-8") as file:
-    email_data = file.read()
-
-
-# STEP 2: Extract email information
+# ==========================================
+# PHISHGUARD v2.1
+# False Positive Reduction
+# ==========================================
 
 def extract_field(pattern, text):
-    match = re.search(pattern, text, re.IGNORECASE | re.MULTILINE)
+    match = re.search(
+        pattern,
+        text,
+        re.IGNORECASE | re.MULTILINE
+    )
 
     if match:
         return match.group(1).strip()
 
     return "Not found"
 
-
-sender_raw = extract_field(r"^From:\s*(.*)$", email_data)
-return_path_raw = extract_field(r"^Return-Path:\s*(.*)$", email_data)
-
-sender = parseaddr(sender_raw)[1]
-return_path = parseaddr(return_path_raw)[1]
-
-spf = extract_field(r"\bspf=(\w+)", email_data).lower()
-dkim = extract_field(r"\bdkim=(\w+)", email_data).lower()
-dmarc = extract_field(r"\bdmarc=(\w+)", email_data).lower()
-
-
-# STEP 3: Extract domains and URLs
 
 def get_domain(email_address):
     if "@" in email_address:
@@ -45,160 +30,222 @@ def get_domain(email_address):
     return None
 
 
-sender_domain = get_domain(sender)
-return_path_domain = get_domain(return_path)
+def analyze_email(file_path):
 
-urls = re.findall(r"https?://[^\s<>\"']+", email_data)
+    file_path = Path(file_path)
 
-urls = [url.rstrip(".,;:!?)") for url in urls]
+    if not file_path.exists():
+        print(f"[ERROR] Email file not found: {file_path}")
+        return
 
+    with open(file_path, "r", encoding="utf-8") as file:
+        email_data = file.read()
 
-# STEP 4: Initialize risk assessment
+    # STEP 1: Extract email information
 
-risk_score = 0
-findings = []
+    sender_raw = extract_field(r"^From:\s*(.*)$", email_data)
+    return_path_raw = extract_field(
+        r"^Return-Path:\s*(.*)$", email_data
+    )
 
+    sender = parseaddr(sender_raw)[1]
+    return_path = parseaddr(return_path_raw)[1]
 
-# STEP 5: Check SPF
+    spf = extract_field(r"\bspf=(\w+)", email_data).lower()
+    dkim = extract_field(r"\bdkim=(\w+)", email_data).lower()
+    dmarc = extract_field(r"\bdmarc=(\w+)", email_data).lower()
 
-if spf == "fail":
-    risk_score += 25
-    findings.append("SPF authentication failed")
+    sender_domain = get_domain(sender)
+    return_path_domain = get_domain(return_path)
 
-elif spf == "pass":
-    findings.append("SPF authentication passed")
+    # STEP 2: Extract URLs
 
+    urls = re.findall(r"https?://[^\s<>\"']+", email_data)
+    urls = [url.rstrip(".,;:!?)") for url in urls]
 
-# STEP 6: Check DKIM
+    # STEP 3: Initialize assessment
 
-if dkim == "none":
-    risk_score += 5
-    findings.append("DKIM signature not present")
+    risk_score = 0
+    findings = []
+    observations = []
 
-elif dkim == "fail":
-    risk_score += 15
-    findings.append("DKIM authentication failed")
+    # STEP 4: Analyze SPF
 
-elif dkim == "pass":
-    findings.append("DKIM authentication passed")
+    if spf == "fail":
+        risk_score += 25
+        findings.append("SPF authentication failed")
 
+    elif spf == "softfail":
+        risk_score += 10
+        findings.append("SPF returned softfail")
 
-# STEP 7: Check DMARC
+    elif spf == "pass":
+        observations.append("SPF authentication passed")
 
-if dmarc == "fail":
-    risk_score += 20
-    findings.append("DMARC authentication failed")
+    elif spf == "none":
+        observations.append("SPF result unavailable")
 
-elif dmarc == "pass":
-    findings.append("DMARC authentication passed")
+    # STEP 5: Analyze DKIM
 
-
-# STEP 8: Compare sender and Return-Path
-
-if sender_domain and return_path_domain:
-
-    if sender_domain != return_path_domain:
+    if dkim == "fail":
         risk_score += 15
-        findings.append("Sender and Return-Path domains differ")
+        findings.append("DKIM authentication failed")
 
+    elif dkim == "pass":
+        observations.append("DKIM authentication passed")
 
-# STEP 9: Inspect URL domains
+    elif dkim == "none":
+        observations.append(
+            "No DKIM signature reported; investigate if relevant"
+        )
 
-for url in urls:
+    # STEP 6: Analyze DMARC
 
-    url_domain = urlparse(url).hostname
+    if dmarc == "fail":
+        risk_score += 20
+        findings.append("DMARC authentication failed")
 
-    if url_domain:
-        url_domain = url_domain.lower()
+    elif dmarc == "pass":
+        observations.append("DMARC authentication passed")
 
-        if sender_domain and url_domain != sender_domain:
-            risk_score += 15
-            findings.append(
-                f"URL domain differs from sender domain: {url_domain}"
+    elif dmarc == "none":
+        observations.append("DMARC result unavailable")
+
+    # STEP 7: Compare sender and Return-Path
+
+    if sender_domain and return_path_domain:
+
+        if sender_domain != return_path_domain:
+            observations.append(
+                "Sender and Return-Path domains differ"
             )
 
+    # STEP 8: Inspect URL domains
 
-# STEP 10: Detect urgent language
+    url_domains = set()
 
-urgent_words = [
-    "urgent",
-    "immediately",
-    "suspended",
-    "suspension",
-    "verify your account",
-    "failure to verify"
-]
+    for url in urls:
+        domain = urlparse(url).hostname
 
-email_lower = email_data.lower()
+        if domain:
+            url_domains.add(domain.lower())
 
-if any(word in email_lower for word in urgent_words):
-    risk_score += 10
-    findings.append("Urgent or threatening language detected")
+    for domain in sorted(url_domains):
+
+        if sender_domain and domain != sender_domain:
+            observations.append(
+                f"External URL domain detected: {domain}"
+            )
+
+    # STEP 9: Detect urgent language
+
+    urgent_words = [
+        "urgent",
+        "immediately",
+        "suspended",
+        "suspension",
+        "verify your account",
+        "failure to verify"
+    ]
+
+    email_lower = email_data.lower()
+
+    if any(word in email_lower for word in urgent_words):
+        risk_score += 10
+        findings.append("Urgent or threatening language detected")
+
+    # STEP 10: Limit score
+
+    risk_score = min(risk_score, 100)
+
+    # STEP 11: Classify risk
+
+    if risk_score >= 60:
+        classification = "HIGH REVIEW PRIORITY"
+
+    elif risk_score >= 30:
+        classification = "MEDIUM REVIEW PRIORITY"
+
+    else:
+        classification = "LOW REVIEW PRIORITY"
+
+    # STEP 12: Generate report
+
+    print("\n" + "=" * 48)
+    print("          PHISHGUARD v2.1 REPORT")
+    print("=" * 48)
+
+    print("\nAnalyzed File:", file_path.name)
+
+    print("\nEmail Information")
+    print("-" * 35)
+    print("Sender:", sender or "Not found")
+    print("Return-Path:", return_path or "Not found")
+
+    print("\nAuthentication Results")
+    print("-" * 35)
+    print("SPF:", spf)
+    print("DKIM:", dkim)
+    print("DMARC:", dmarc)
+
+    print("\nExtracted URLs")
+    print("-" * 35)
+
+    if urls:
+        for url in urls:
+            print(url)
+    else:
+        print("No URLs found")
+
+    print("\nSecurity Findings")
+    print("-" * 35)
+
+    if findings:
+        for finding in findings:
+            print("[!] ", finding)
+    else:
+        print("No configured risk indicators detected")
+
+    print("\nObservations")
+    print("-" * 35)
+
+    if observations:
+        for observation in observations:
+            print("[i] ", observation)
+    else:
+        print("No additional observations")
+
+    print("\nRisk Assessment")
+    print("-" * 35)
+    print("Risk Score:", risk_score, "/100")
+    print("Classification:", classification)
+
+    print("\nRecommended Action")
+
+    if classification == "HIGH REVIEW PRIORITY":
+        print("Escalate for investigation and review.")
+
+    elif classification == "MEDIUM REVIEW PRIORITY":
+        print("Investigate the reported risk indicators.")
+
+    else:
+        print("No configured high-risk indicators detected.")
+
+    print("\nNote: This score is a heuristic review signal,")
+    print("not proof of malicious activity or probability.")
+
+    print("\n" + "=" * 48)
+    print("             ANALYSIS COMPLETED")
+    print("=" * 48)
 
 
-# STEP 11: Limit score to 100
+# ==========================================
+# PROGRAM ENTRY POINT
+# ==========================================
 
-risk_score = min(risk_score, 100)
-
-
-# STEP 12: Classify risk
-
-if risk_score >= 60:
-    classification = "HIGH RISK"
-
-elif risk_score >= 30:
-    classification = "MEDIUM RISK"
-
+if len(sys.argv) > 1:
+    email_file = sys.argv[1]
 else:
-    classification = "LOW RISK"
+    email_file = "samples/suspicious_email.txt"
 
-
-# STEP 13: Generate report
-
-print("\n" + "=" * 45)
-print("       PHISHGUARD SECURITY REPORT")
-print("=" * 45)
-
-print("\nSender:", sender or "Not found")
-print("Return-Path:", return_path or "Not found")
-
-print("\nAuthentication Results")
-print("-" * 30)
-print("SPF:", spf)
-print("DKIM:", dkim)
-print("DMARC:", dmarc)
-
-print("\nExtracted URLs")
-print("-" * 30)
-
-for url in urls:
-    print(url)
-
-print("\nSecurity Findings")
-print("-" * 30)
-
-if findings:
-    for finding in findings:
-        print("[!] ", finding)
-else:
-    print("No configured warning indicators detected.")
-
-print("\nRisk Assessment")
-print("-" * 30)
-print("Risk Score:", risk_score, "/100")
-print("Classification:", classification)
-
-print("\nRecommended Action:")
-
-if classification == "HIGH RISK":
-    print("Escalate for investigation and quarantine pending review.")
-
-elif classification == "MEDIUM RISK":
-    print("Investigate suspicious indicators before delivery.")
-
-else:
-    print("No configured high-risk indicators detected. Continue normal checks.")
-
-print("\n" + "=" * 45)
-print("       ANALYSIS COMPLETED")
-print("=" * 45)
+analyze_email(email_file)

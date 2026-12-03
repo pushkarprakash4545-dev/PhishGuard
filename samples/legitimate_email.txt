@@ -1,0 +1,18 @@
+
+From: Company HR <hr@company.example>
+To: employee@company.example
+Subject: Monthly Employee Newsletter
+Return-Path: <bounce@mail-provider.example>
+Received: from mail-provider.example
+Authentication-Results: spf=pass; dkim=pass; dmarc=pass
+
+Hello,
+
+We are sharing this month's employee newsletter.
+
+Please visit our employee feedback form:
+
+https://forms.vendor.example/employee-feedback
+
+Thank you,
+Human Resources Team
