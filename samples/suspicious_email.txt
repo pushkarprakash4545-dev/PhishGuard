@@ -1,0 +1,20 @@
+
+From: IT Support <support@company-security.example>
+To: employee@company.example
+Subject: Urgent! Verify Your Account
+Return-Path: <random@unknown-sender.example>
+Received: from unknown-sender.example
+Authentication-Results: spf=fail; dkim=none; dmarc=fail
+
+Dear Employee,
+
+Your company account will be suspended today.
+
+Please verify your account immediately using the link below:
+
+https://company-login.example/verify
+
+Failure to verify may result in account suspension.
+
+Regards,
+IT Support Team
