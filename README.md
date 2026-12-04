@@ -60,6 +60,11 @@ PhishGuard/
 │
 ├── reports/
 │
+├── docs/
+│   ├── email-scan.png
+│   ├── url-scan.png
+│   └── test-results.png
+│
 ├── .gitignore
 ├── requirements.txt
 └── README.md
@@ -70,7 +75,8 @@ PhishGuard/
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/pushkarprakash4545-dev/PhishGuard.git```
+git clone https://github.com/pushkarprakash4545-dev/PhishGuard.git
+```
 
 ### 2. Navigate to the project directory
 
@@ -112,6 +118,20 @@ python src/main.py --email samples/suspicious_email.txt
 python src/threat_intel.py https://example.com
 ```
 
+## 📸 Project Screenshots
+
+### 1. Email Security Analysis
+
+![PhishGuard Email Scan](docs/email-scan.png)
+
+### 2. URL Threat Intelligence
+
+![PhishGuard URL Scan](docs/url-scan.png)
+
+### 3. Automated Test Results
+
+![PhishGuard Test Results](docs/test-results.png)
+
 ## 📊 Security Analysis
 
 PhishGuard provides security information such as:
@@ -133,32 +153,12 @@ Run the automated test suite:
 python -m unittest discover -s tests -v
 ```
 
-**Current test results: 15/15 tests passing.**
+**Test Results: 15/15 Tests Passed**
 
-The test suite covers email analysis, URL threat intelligence, report generation, error handling, and integration workflows.
+The test suite covers:
 
-## ⚠️ Limitations
-
-- Threat intelligence results depend on external API availability.
-- An absence of threat intelligence evidence does not guarantee that a URL is safe.
-- Email authentication analysis depends on the authentication information available in the analyzed email.
-- Risk scores are indicators, not definitive proof of malicious activity.
-
-## 🔮 Future Improvements
-
-- Add more threat intelligence sources.
-- Improve phishing detection and risk scoring.
-- Introduce a graphical user interface.
-- Add domain reputation analysis.
-- Improve security report visualization.
-- Expand automated test coverage.
-
-## 👨‍💻 Author
-
-**Pushkar Prakash**
-
-Cybersecurity and Software Development Enthusiast
-
----
-
-*PhishGuard is an educational cybersecurity project intended for defensive security analysis and awareness.*
+- Email analysis and authentication checks.
+- Suspicious and legitimate email scenarios.
+- URL threat intelligence.
+- API error handling and network failures.
+- TXT and
