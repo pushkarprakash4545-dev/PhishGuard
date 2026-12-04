@@ -5,9 +5,12 @@ from pathlib import Path
 from email.utils import parseaddr
 from urllib.parse import urlparse
 
+from threat_intel import check_url, display_url_report
+
+
 # ==========================================
-# PHISHGUARD v2.1
-# False Positive Reduction
+# PHISHGUARD v3.1
+# Email + Threat Intelligence Integration
 # ==========================================
 
 def extract_field(pattern, text):
@@ -44,8 +47,10 @@ def analyze_email(file_path):
     # STEP 1: Extract email information
 
     sender_raw = extract_field(r"^From:\s*(.*)$", email_data)
+
     return_path_raw = extract_field(
-        r"^Return-Path:\s*(.*)$", email_data
+        r"^Return-Path:\s*(.*)$",
+        email_data
     )
 
     sender = parseaddr(sender_raw)[1]
@@ -58,10 +63,19 @@ def analyze_email(file_path):
     sender_domain = get_domain(sender)
     return_path_domain = get_domain(return_path)
 
-    # STEP 2: Extract URLs
+    # STEP 2: Extract unique URLs
 
-    urls = re.findall(r"https?://[^\s<>\"']+", email_data)
-    urls = [url.rstrip(".,;:!?)") for url in urls]
+    extracted_urls = re.findall(
+        r"https?://[^\s<>\"']+",
+        email_data
+    )
+
+    extracted_urls = [
+        url.rstrip(".,;:!?)")
+        for url in extracted_urls
+    ]
+
+    urls = list(dict.fromkeys(extracted_urls))
 
     # STEP 3: Initialize assessment
 
@@ -152,7 +166,9 @@ def analyze_email(file_path):
 
     if any(word in email_lower for word in urgent_words):
         risk_score += 10
-        findings.append("Urgent or threatening language detected")
+        findings.append(
+            "Urgent or threatening language detected"
+        )
 
     # STEP 10: Limit score
 
@@ -169,10 +185,10 @@ def analyze_email(file_path):
     else:
         classification = "LOW REVIEW PRIORITY"
 
-    # STEP 12: Generate report
+    # STEP 12: Generate email report
 
     print("\n" + "=" * 48)
-    print("          PHISHGUARD v2.1 REPORT")
+    print("          PHISHGUARD v3.1 REPORT")
     print("=" * 48)
 
     print("\nAnalyzed File:", file_path.name)
@@ -197,6 +213,28 @@ def analyze_email(file_path):
     else:
         print("No URLs found")
 
+    # STEP 13: Threat intelligence investigation
+
+    print("\n" + "=" * 48)
+    print("       URL THREAT INTELLIGENCE")
+    print("=" * 48)
+
+    if urls:
+
+        for url in urls:
+
+            print("\nConnecting to Phishunt...")
+            print("Investigating:", url)
+
+            result = check_url(url)
+
+            display_url_report(url, result)
+
+    else:
+        print("No URLs available for investigation.")
+
+    # STEP 14: Display security findings
+
     print("\nSecurity Findings")
     print("-" * 35)
 
@@ -215,7 +253,9 @@ def analyze_email(file_path):
     else:
         print("No additional observations")
 
-    print("\nRisk Assessment")
+    # STEP 15: Final email risk assessment
+
+    print("\nEmail Risk Assessment")
     print("-" * 35)
     print("Risk Score:", risk_score, "/100")
     print("Classification:", classification)
@@ -231,8 +271,10 @@ def analyze_email(file_path):
     else:
         print("No configured high-risk indicators detected.")
 
-    print("\nNote: This score is a heuristic review signal,")
-    print("not proof of malicious activity or probability.")
+    print("\nImportant:")
+    print("Email risk score does not include Phishunt's URL score.")
+    print("Threat intelligence results are separate evidence.")
+    print("No evidence does not mean the URL or email is safe.")
 
     print("\n" + "=" * 48)
     print("             ANALYSIS COMPLETED")
@@ -243,9 +285,11 @@ def analyze_email(file_path):
 # PROGRAM ENTRY POINT
 # ==========================================
 
-if len(sys.argv) > 1:
-    email_file = sys.argv[1]
-else:
-    email_file = "samples/suspicious_email.txt"
+if __name__ == "__main__":
 
-analyze_email(email_file)
+    if len(sys.argv) > 1:
+        email_file = sys.argv[1]
+    else:
+        email_file = "samples/suspicious_email.txt"
+
+    analyze_email(email_file)
