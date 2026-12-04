@@ -117,3 +117,21 @@ def display_url_report(url, data):
         print("- No explanation provided")
 
     print("Note: No evidence does not mean safe.")
+
+if __name__ == "__main__":
+    import sys
+
+    if len(sys.argv) < 2:
+        print("Usage: python src/threat_intel.py <URL>")
+        sys.exit(1)
+
+    url = sys.argv[1]
+
+    print("\nConnecting to Phishunt...")
+    print("Investigating:", url)
+
+    result = check_url(url)
+
+    display_url_report(url, result)
+    
+    
