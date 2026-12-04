@@ -30,3 +30,11 @@ reports/*
 .coverage
 htmlcov/
 .pytest_cache/
+
+# Build and distribution files
+build/
+dist/
+*.egg-info/
+
+# Log files
+*.log
