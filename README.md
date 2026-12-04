@@ -11,23 +11,29 @@ The project combines email security analysis with external threat intelligence t
 - Analyze available SPF, DKIM, and DMARC authentication results.
 - Extract URLs from email content.
 - Identify suspicious email indicators.
+- Detect suspicious language and domain inconsistencies.
 
 ### 2. URL Threat Intelligence
 - Investigate URLs using the Phishunt threat intelligence API.
 - Retrieve available threat intelligence information.
-- Evaluate URL risk levels.
-- Generate URL security assessments.
+- Evaluate URL risk indicators.
+- Display threat intelligence findings and confidence levels.
+- Identify URLs with available malicious activity evidence.
 
 ### 3. Risk Assessment
-- Evaluate suspicious indicators.
-- Calculate email and URL risk scores.
+- Evaluate suspicious email indicators.
+- Calculate email risk scores.
+- Retrieve separate URL risk assessments.
 - Classify security risks.
-- Display security findings.
+- Display security findings and recommended actions.
+
+**Note:** Email risk scoring and external URL threat intelligence are reported separately.
 
 ### 4. Security Reports
 - Generate TXT security reports.
 - Generate structured JSON reports.
 - Save reports locally for further analysis.
+- Include email information, authentication results, and risk assessments.
 
 ## 🛠️ Technologies Used
 
@@ -36,7 +42,8 @@ The project combines email security analysis with external threat intelligence t
 - JSON
 - HTTP Requests using Python standard library
 - Phishunt Threat Intelligence API
-- Unit Testing
+- Python Unit Testing
+- Git and GitHub
 
 ## 📂 Project Structure
 
@@ -56,9 +63,10 @@ PhishGuard/
 │   └── test_threat_intel.py
 │
 ├── samples/
+│   ├── legitimate_email.txt
 │   └── suspicious_email.txt
 │
-├── reports/
+├── reports/                 # Generated reports (gitignored)
 │
 ├── docs/
 │   ├── email-scan.png
@@ -90,10 +98,10 @@ cd PhishGuard
 python -m venv venv
 ```
 
-Activate it on Windows:
+Activate it on Windows PowerShell:
 
 ```powershell
-.\venv\Scripts\Activate
+.\venv\Scripts\Activate.ps1
 ```
 
 ### 4. Install dependencies
@@ -104,9 +112,19 @@ pip install -r requirements.txt
 
 PhishGuard currently uses Python standard-library modules and does not require external Python packages.
 
+An internet connection is required for external threat intelligence lookups.
+
 ## ▶️ Usage
 
 ### Scan an email
+
+Analyze a legitimate email:
+
+```bash
+python src/main.py --email samples/legitimate_email.txt
+```
+
+Analyze a suspicious email:
 
 ```bash
 python src/main.py --email samples/suspicious_email.txt
@@ -117,6 +135,15 @@ python src/main.py --email samples/suspicious_email.txt
 ```bash
 python src/threat_intel.py https://example.com
 ```
+
+### Generated Reports
+
+After email analysis, PhishGuard generates:
+
+- TXT security report
+- JSON security report
+
+Reports are saved in the local `reports/` directory.
 
 ## 📸 Project Screenshots
 
@@ -134,14 +161,16 @@ python src/threat_intel.py https://example.com
 
 ## 📊 Security Analysis
 
-PhishGuard provides security information such as:
+PhishGuard provides security information including:
 
-- Sender information
-- Email authentication results
-- Extracted URLs
-- Threat intelligence findings
-- URL risk assessment
-- Overall security findings
+- Sender and Return-Path information.
+- SPF, DKIM, and DMARC results.
+- Extracted URLs.
+- Suspicious email indicators.
+- External threat intelligence findings.
+- Email risk classification.
+- URL risk assessment.
+- Recommended security actions.
 
 Risk assessments are based on available analysis and threat intelligence evidence.
 
@@ -153,12 +182,43 @@ Run the automated test suite:
 python -m unittest discover -s tests -v
 ```
 
-**Test Results: 15/15 Tests Passed**
+**Latest verified test results: 15/15 tests passed.**
 
 The test suite covers:
 
-- Email analysis and authentication checks.
-- Suspicious and legitimate email scenarios.
+- Legitimate and suspicious email analysis.
+- Email authentication checks.
 - URL threat intelligence.
-- API error handling and network failures.
-- TXT and
+- Email scanning workflows.
+- URL scanning workflows.
+- API error handling.
+- Network failure handling.
+- TXT and JSON report generation.
+
+## ⚠️ Limitations
+
+- Threat intelligence results depend on the availability and coverage of external sources.
+- A URL receiving a `no_evidence` verdict should not automatically be considered safe.
+- Email authentication results are analyzed from the information available in the supplied email; the tool does not independently authenticate the original sending server.
+- Risk scores are indicators for investigation, not definitive proof of malicious activity.
+- Sample email files are test fixtures and do not represent real-world phishing campaigns.
+
+## 🔐 Responsible Use
+
+PhishGuard is developed for educational purposes, cybersecurity learning, and defensive email security analysis.
+
+Use the tool only on emails and URLs you are authorized to investigate.
+
+Do not use its results as the sole basis for security decisions.
+
+## 👨‍💻 Author
+
+**Pushkar Prakash**
+
+GitHub: [pushkarprakash4545-dev](https://github.com/pushkarprakash4545-dev)
+
+Project Repository: [PhishGuard](https://github.com/pushkarprakash4545-dev/PhishGuard)
+
+---
+
+**PhishGuard – Investigate. Analyze. Protect.**
