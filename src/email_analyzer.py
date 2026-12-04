@@ -5,13 +5,11 @@ from pathlib import Path
 from email.utils import parseaddr
 from urllib.parse import urlparse
 
-from threat_intel import check_url, display_url_report
+try:
+    from .threat_intel import check_url, display_url_report
+except ImportError:
+    from threat_intel import check_url, display_url_report
 
-
-# ==========================================
-# PHISHGUARD v3.1
-# Email + Threat Intelligence Integration
-# ==========================================
 
 def extract_field(pattern, text):
     match = re.search(
@@ -39,7 +37,7 @@ def analyze_email(file_path):
 
     if not file_path.exists():
         print(f"[ERROR] Email file not found: {file_path}")
-        return
+        return None
 
     with open(file_path, "r", encoding="utf-8") as file:
         email_data = file.read()
@@ -82,6 +80,7 @@ def analyze_email(file_path):
     risk_score = 0
     findings = []
     observations = []
+    url_reports = []
 
     # STEP 4: Analyze SPF
 
@@ -178,14 +177,79 @@ def analyze_email(file_path):
 
     if risk_score >= 60:
         classification = "HIGH REVIEW PRIORITY"
+        recommended_action = (
+            "Escalate for investigation and review."
+        )
 
     elif risk_score >= 30:
         classification = "MEDIUM REVIEW PRIORITY"
+        recommended_action = (
+            "Investigate the reported risk indicators."
+        )
 
     else:
         classification = "LOW REVIEW PRIORITY"
+        recommended_action = (
+            "No configured high-risk indicators detected."
+        )
 
-    # STEP 12: Generate email report
+    # STEP 12: Collect threat intelligence
+
+    for url in urls:
+
+        print("\nConnecting to Phishunt...")
+        print("Investigating:", url)
+
+        result = check_url(url)
+
+        url_reports.append({
+            "url": url,
+            "result": result
+        })
+
+        display_url_report(url, result)
+
+    # STEP 13: Build structured report data
+
+    report_data = {
+        "report_type": "PhishGuard Email Security Analysis",
+        "analyzed_file": file_path.name,
+
+        "email_information": {
+            "sender": sender or "Not found",
+            "return_path": return_path or "Not found",
+            "sender_domain": sender_domain,
+            "return_path_domain": return_path_domain
+        },
+
+        "authentication": {
+            "spf": spf,
+            "dkim": dkim,
+            "dmarc": dmarc
+        },
+
+        "extracted_urls": urls,
+
+        "threat_intelligence": url_reports,
+
+        "security_findings": findings,
+
+        "observations": observations,
+
+        "risk_assessment": {
+            "score": risk_score,
+            "classification": classification,
+            "recommended_action": recommended_action
+        },
+
+        "important_notes": [
+            "Email risk score does not include Phishunt's URL score.",
+            "Threat intelligence results are separate evidence.",
+            "No evidence does not mean the URL or email is safe."
+        ]
+    }
+
+    # STEP 14: Display email report
 
     print("\n" + "=" * 48)
     print("          PHISHGUARD v3.1 REPORT")
@@ -213,27 +277,12 @@ def analyze_email(file_path):
     else:
         print("No URLs found")
 
-    # STEP 13: Threat intelligence investigation
-
     print("\n" + "=" * 48)
     print("       URL THREAT INTELLIGENCE")
     print("=" * 48)
 
-    if urls:
-
-        for url in urls:
-
-            print("\nConnecting to Phishunt...")
-            print("Investigating:", url)
-
-            result = check_url(url)
-
-            display_url_report(url, result)
-
-    else:
+    if not urls:
         print("No URLs available for investigation.")
-
-    # STEP 14: Display security findings
 
     print("\nSecurity Findings")
     print("-" * 35)
@@ -253,37 +302,27 @@ def analyze_email(file_path):
     else:
         print("No additional observations")
 
-    # STEP 15: Final email risk assessment
-
     print("\nEmail Risk Assessment")
     print("-" * 35)
     print("Risk Score:", risk_score, "/100")
     print("Classification:", classification)
 
     print("\nRecommended Action")
-
-    if classification == "HIGH REVIEW PRIORITY":
-        print("Escalate for investigation and review.")
-
-    elif classification == "MEDIUM REVIEW PRIORITY":
-        print("Investigate the reported risk indicators.")
-
-    else:
-        print("No configured high-risk indicators detected.")
+    print(recommended_action)
 
     print("\nImportant:")
-    print("Email risk score does not include Phishunt's URL score.")
-    print("Threat intelligence results are separate evidence.")
-    print("No evidence does not mean the URL or email is safe.")
+
+    for note in report_data["important_notes"]:
+        print(note)
 
     print("\n" + "=" * 48)
     print("             ANALYSIS COMPLETED")
     print("=" * 48)
 
+    # STEP 15: Return structured data
 
-# ==========================================
-# PROGRAM ENTRY POINT
-# ==========================================
+    return report_data
+
 
 if __name__ == "__main__":
 

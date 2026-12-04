@@ -1,0 +1,2 @@
+# PhishGuard uses Python standard-library modules only.
+# No external dependencies required.
