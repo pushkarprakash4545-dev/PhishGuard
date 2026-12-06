@@ -37,7 +37,9 @@ The project combines email security analysis with external threat intelligence t
 
 ## 🛠️ Technologies Used
 
-- Python
+- Python (standard-library core scanner)
+- FastAPI & Pydantic (REST API & OpenAPI docs)
+- React & Vite (SOC Analyst Web Dashboard)
 - Regular Expressions
 - JSON
 - HTTP requests using Python standard library
@@ -50,6 +52,17 @@ The project combines email security analysis with external threat intelligence t
 ```text
 PhishGuard/
 │
+├── api/                     # FastAPI REST backend & schemas
+│   ├── __init__.py
+│   ├── app.py
+│   └── schemas.py
+│
+├── frontend/                # React + Vite SOC Analyst Dashboard
+│   ├── src/
+│   ├── index.html
+│   ├── package.json
+│   └── vite.config.js
+│
 ├── src/
 │   ├── email_analyzer.py
 │   ├── threat_intel.py
@@ -57,6 +70,7 @@ PhishGuard/
 │   └── main.py
 │
 ├── tests/
+│   ├── test_api.py
 │   ├── test_email_analyzer.py
 │   ├── test_integration.py
 │   ├── test_report_generator.py
@@ -76,6 +90,7 @@ PhishGuard/
 │
 ├── .gitignore
 ├── requirements.txt
+├── requirements-api.txt
 └── README.md
 ```
 
@@ -144,6 +159,31 @@ python src/threat_intel.py https://example.com
 ```
 
 The URL scanner validates the input and queries the Phishunt threat intelligence API.
+
+### Run the Full-Stack Web Dashboard (FastAPI + React)
+
+1. Install API dependencies inside your virtual environment:
+
+```powershell
+.\venv\Scripts\Activate.ps1
+pip install -r requirements-api.txt
+```
+
+2. Start the FastAPI backend (with interactive OpenAPI docs at `http://127.0.0.1:8000/docs`):
+
+```powershell
+uvicorn api.app:app --reload --port 8000
+```
+
+3. In a second terminal, start the React frontend dev server (`http://localhost:5173`):
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+*(Alternatively, after running `npm run build` in `frontend/`, FastAPI serves the production build directly at `http://127.0.0.1:8000`.)*
 
 ### Generated Reports
 

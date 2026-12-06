@@ -69,16 +69,8 @@ def parse_email_headers(email_data):
     return message
 
 
-def analyze_email(file_path):
-
-    file_path = Path(file_path)
-
-    if not file_path.exists():
-        print(f"[ERROR] Email file not found: {file_path}")
-        return None
-
-    with open(file_path, "r", encoding="utf-8-sig") as file:
-        email_data = file.read()
+def analyze_email_content(email_data, source_name="email_input.txt", verbose=True):
+    """Analyze raw email text and return a structured security report."""
 
     # STEP 1: Extract email information from headers only
 
@@ -91,11 +83,15 @@ def analyze_email(file_path):
         ""
     )
 
+    subject_raw = message.get("Subject", "")
+
     sender = parseaddr(str(sender_raw))[1] or "Not found"
 
     return_path = (
         parseaddr(str(return_path_raw))[1] or "Not found"
     )
+
+    subject = str(subject_raw).strip() or "Not found"
 
     # Read authentication results only from email headers.
 
@@ -248,8 +244,9 @@ def analyze_email(file_path):
 
     for url in urls:
 
-        print("\nConnecting to Phishunt...")
-        print("Investigating:", url)
+        if verbose:
+            print("\nConnecting to Phishunt...")
+            print("Investigating:", url)
 
         result = check_url(url)
 
@@ -258,7 +255,8 @@ def analyze_email(file_path):
             "result": result
         })
 
-        display_url_report(url, result)
+        if verbose:
+            display_url_report(url, result)
 
     # STEP 11: Calculate URL risk contribution
 
@@ -361,13 +359,15 @@ def analyze_email(file_path):
 
         "report_type": "PhishGuard Email Security Analysis",
 
-        "analyzed_file": file_path.name,
+        "analyzed_file": source_name,
 
         "email_information": {
 
             "sender": sender,
 
             "return_path": return_path,
+
+            "subject": subject,
 
             "sender_domain": sender_domain,
 
@@ -431,100 +431,120 @@ def analyze_email(file_path):
 
     # STEP 15: Display email report
 
-    print("\n" + "=" * 48)
-    print("          PHISHGUARD v3.2 REPORT")
-    print("=" * 48)
+    if verbose:
+        print("\n" + "=" * 48)
+        print("          PHISHGUARD v3.2 REPORT")
+        print("=" * 48)
 
-    print("\nAnalyzed File:", file_path.name)
+        print("\nAnalyzed File:", source_name)
 
-    print("\nEmail Information")
-    print("-" * 35)
+        print("\nEmail Information")
+        print("-" * 35)
 
-    print("Sender:", sender)
-    print("Return-Path:", return_path)
+        print("Sender:", sender)
+        print("Return-Path:", return_path)
 
-    print("\nAuthentication Results")
-    print("-" * 35)
+        print("\nAuthentication Results")
+        print("-" * 35)
 
-    print("SPF:", spf)
-    print("DKIM:", dkim)
-    print("DMARC:", dmarc)
+        print("SPF:", spf)
+        print("DKIM:", dkim)
+        print("DMARC:", dmarc)
 
-    print("\nExtracted URLs")
-    print("-" * 35)
+        print("\nExtracted URLs")
+        print("-" * 35)
 
-    if urls:
+        if urls:
 
-        for url in urls:
-            print(url)
+            for url in urls:
+                print(url)
 
-    else:
+        else:
 
-        print("No URLs found")
+            print("No URLs found")
 
-    print("\n" + "=" * 48)
-    print("       EMAIL SECURITY ASSESSMENT")
-    print("=" * 48)
+        print("\n" + "=" * 48)
+        print("       EMAIL SECURITY ASSESSMENT")
+        print("=" * 48)
 
-    print("\nSecurity Findings")
-    print("-" * 35)
+        print("\nSecurity Findings")
+        print("-" * 35)
 
-    if findings:
+        if findings:
 
-        for finding in findings:
-            print("[!] ", finding)
+            for finding in findings:
+                print("[!] ", finding)
 
-    else:
+        else:
 
-        print("No configured risk indicators detected")
+            print("No configured risk indicators detected")
 
-    print("\nObservations")
-    print("-" * 35)
+        print("\nObservations")
+        print("-" * 35)
 
-    if observations:
+        if observations:
 
-        for observation in observations:
-            print("[i] ", observation)
+            for observation in observations:
+                print("[i] ", observation)
 
-    else:
+        else:
 
-        print("No additional observations")
+            print("No additional observations")
 
-    print("\nRisk Score Breakdown")
-    print("-" * 35)
+        print("\nRisk Score Breakdown")
+        print("-" * 35)
 
-    print("Email Indicator Score:", email_score, "/100")
-    print("URL Risk Contribution:", url_contribution, "/40")
+        print("Email Indicator Score:", email_score, "/100")
+        print("URL Risk Contribution:", url_contribution, "/40")
 
-    if highest_url_score is not None:
+        if highest_url_score is not None:
 
-        print("Highest URL Risk:", highest_url_score, "/100")
+            print("Highest URL Risk:", highest_url_score, "/100")
 
-    else:
+        else:
 
-        print("Highest URL Risk: Unavailable")
+            print("Highest URL Risk: Unavailable")
 
-    print("\nFinal Email Risk Assessment")
-    print("-" * 35)
+        print("\nFinal Email Risk Assessment")
+        print("-" * 35)
 
-    print("Risk Score:", risk_score, "/100")
-    print("Classification:", classification)
+        print("Risk Score:", risk_score, "/100")
+        print("Classification:", classification)
 
-    print("\nRecommended Action")
-    print(recommended_action)
+        print("\nRecommended Action")
+        print(recommended_action)
 
-    print("\nImportant:")
+        print("\nImportant:")
 
-    for note in report_data["important_notes"]:
-        print(note)
+        for note in report_data["important_notes"]:
+            print(note)
 
-    print("\n" + "=" * 48)
-    print("             ANALYSIS COMPLETED")
-    print("=" * 48)
+        print("\n" + "=" * 48)
+        print("             ANALYSIS COMPLETED")
+        print("=" * 48)
 
     # STEP 16: Return structured data
 
     return report_data
+
+
+def analyze_email(file_path, verbose=True):
+
+    file_path = Path(file_path)
+
+    if not file_path.exists():
+        if verbose:
+            print(f"[ERROR] Email file not found: {file_path}")
+        return None
+
+    with open(file_path, "r", encoding="utf-8-sig") as file:
+        email_data = file.read()
+
+    return analyze_email_content(
+        email_data,
+        source_name=file_path.name,
+        verbose=verbose,
+    )
 
 
 if __name__ == "__main__":
