@@ -3,6 +3,8 @@ import re
 import sys
 from pathlib import Path
 from email.utils import parseaddr
+from email import policy
+from email.parser import Parser
 from urllib.parse import urlparse
 
 try:
@@ -31,6 +33,42 @@ def get_domain(email_address):
     return None
 
 
+def parse_email_headers(email_data):
+    """
+    Parse only the email header section.
+
+    Leading blank lines and a UTF-8 BOM are ignored.
+    The parser stops at the first blank line, so
+    authentication-looking text in the body is ignored.
+    """
+
+    cleaned_data = email_data.lstrip("\ufeff")
+
+    lines = cleaned_data.splitlines()
+
+    # Ignore blank lines before the first header.
+    while lines and not lines[0].strip():
+        lines.pop(0)
+
+    header_lines = []
+
+    # Collect headers only, stopping at the first blank line.
+    for line in lines:
+
+        if not line.strip():
+            break
+
+        header_lines.append(line)
+
+    header_text = "\n".join(header_lines)
+
+    message = Parser(
+        policy=policy.default
+    ).parsestr(header_text + "\n\n")
+
+    return message
+
+
 def analyze_email(file_path):
 
     file_path = Path(file_path)
@@ -39,27 +77,59 @@ def analyze_email(file_path):
         print(f"[ERROR] Email file not found: {file_path}")
         return None
 
-    with open(file_path, "r", encoding="utf-8") as file:
+    with open(file_path, "r", encoding="utf-8-sig") as file:
         email_data = file.read()
 
-    # STEP 1: Extract email information
+    # STEP 1: Extract email information from headers only
 
-    sender_raw = extract_field(r"^From:\s*(.*)$", email_data)
+    message = parse_email_headers(email_data)
 
-    return_path_raw = extract_field(
-        r"^Return-Path:\s*(.*)$",
-        email_data
+    sender_raw = message.get("From", "")
+
+    return_path_raw = message.get(
+        "Return-Path",
+        ""
     )
 
-    sender = parseaddr(sender_raw)[1]
-    return_path = parseaddr(return_path_raw)[1]
+    sender = parseaddr(str(sender_raw))[1] or "Not found"
 
-    spf = extract_field(r"\bspf=(\w+)", email_data).lower()
-    dkim = extract_field(r"\bdkim=(\w+)", email_data).lower()
-    dmarc = extract_field(r"\bdmarc=(\w+)", email_data).lower()
+    return_path = (
+        parseaddr(str(return_path_raw))[1] or "Not found"
+    )
 
-    sender_domain = get_domain(sender)
-    return_path_domain = get_domain(return_path)
+    # Read authentication results only from email headers.
+
+    authentication_headers = message.get_all(
+        "Authentication-Results",
+        []
+    )
+
+    authentication_data = " ".join(
+        str(header) for header in authentication_headers
+    )
+
+    spf = extract_field(
+        r"\bspf=(\w+)",
+        authentication_data
+    ).lower()
+
+    dkim = extract_field(
+        r"\bdkim=(\w+)",
+        authentication_data
+    ).lower()
+
+    dmarc = extract_field(
+        r"\bdmarc=(\w+)",
+        authentication_data
+    ).lower()
+
+    sender_domain = get_domain(sender) if sender != "Not found" else None
+
+    return_path_domain = (
+        get_domain(return_path)
+        if return_path != "Not found"
+        else None
+    )
 
     # STEP 2: Extract unique URLs
 
@@ -295,9 +365,9 @@ def analyze_email(file_path):
 
         "email_information": {
 
-            "sender": sender or "Not found",
+            "sender": sender,
 
-            "return_path": return_path or "Not found",
+            "return_path": return_path,
 
             "sender_domain": sender_domain,
 
@@ -370,8 +440,8 @@ def analyze_email(file_path):
     print("\nEmail Information")
     print("-" * 35)
 
-    print("Sender:", sender or "Not found")
-    print("Return-Path:", return_path or "Not found")
+    print("Sender:", sender)
+    print("Return-Path:", return_path)
 
     print("\nAuthentication Results")
     print("-" * 35)
