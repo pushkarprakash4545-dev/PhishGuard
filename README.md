@@ -8,7 +8,7 @@ The project combines email security analysis with external threat intelligence t
 
 ### 1. Email Security Analysis
 - Extract sender and Return-Path information.
-- Analyze available SPF, DKIM, and DMARC authentication results.
+- Analyze available SPF, DKIM, and DMARC authentication results from email headers.
 - Extract URLs from email content.
 - Identify suspicious email indicators.
 - Detect suspicious language and domain inconsistencies.
@@ -27,7 +27,7 @@ The project combines email security analysis with external threat intelligence t
 - Classify security risks.
 - Display security findings and recommended actions.
 
-**Note:** Email risk scoring and external URL threat intelligence are reported separately.
+**Note:** Email risk scoring and external URL threat intelligence are reported separately. URL risk information may also contribute to the overall email risk score according to the configured scoring logic.
 
 ### 4. Security Reports
 - Generate TXT security reports.
@@ -40,7 +40,7 @@ The project combines email security analysis with external threat intelligence t
 - Python
 - Regular Expressions
 - JSON
-- HTTP Requests using Python standard library
+- HTTP requests using Python standard library
 - Phishunt Threat Intelligence API
 - Python Unit Testing
 - Git and GitHub
@@ -64,7 +64,8 @@ PhishGuard/
 │
 ├── samples/
 │   ├── legitimate_email.txt
-│   └── suspicious_email.txt
+│   ├── suspicious_email.txt
+│   └── lab_phishing_email.txt
 │
 ├── reports/                 # Generated reports (gitignored)
 │
@@ -130,11 +131,19 @@ Analyze a suspicious email:
 python src/main.py --email samples/suspicious_email.txt
 ```
 
+Analyze a lab phishing email:
+
+```bash
+python src/main.py --email samples/lab_phishing_email.txt
+```
+
 ### Scan a URL
 
 ```bash
 python src/threat_intel.py https://example.com
 ```
+
+The URL scanner validates the input and queries the Phishunt threat intelligence API.
 
 ### Generated Reports
 
@@ -182,12 +191,13 @@ Run the automated test suite:
 python -m unittest discover -s tests -v
 ```
 
-**Latest verified test results: 15/15 tests passed.**
+**Latest verified test results: 16/16 tests passed.**
 
 The test suite covers:
 
 - Legitimate and suspicious email analysis.
 - Email authentication checks.
+- Authentication-like text in the email body being ignored.
 - URL threat intelligence.
 - Email scanning workflows.
 - URL scanning workflows.
@@ -199,9 +209,10 @@ The test suite covers:
 
 - Threat intelligence results depend on the availability and coverage of external sources.
 - A URL receiving a `no_evidence` verdict should not automatically be considered safe.
-- Email authentication results are analyzed from the information available in the supplied email; the tool does not independently authenticate the original sending server.
+- Authentication results are extracted from supplied email headers. A text-based email file can contain forged headers, so PhishGuard cannot independently establish that authentication results came from a trusted receiving mail server.
 - Risk scores are indicators for investigation, not definitive proof of malicious activity.
-- Sample email files are test fixtures and do not represent real-world phishing campaigns.
+- Sender and Return-Path domain differences are observations, not proof of phishing.
+- Sample email files are test fixtures and do not represent all real-world phishing campaigns.
 
 ## 🔐 Responsible Use
 
