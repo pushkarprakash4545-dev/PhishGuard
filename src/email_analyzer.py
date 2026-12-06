@@ -77,7 +77,9 @@ def analyze_email(file_path):
 
     # STEP 3: Initialize assessment
 
-    risk_score = 0
+    email_score = 0
+    url_contribution = 0
+
     findings = []
     observations = []
     url_reports = []
@@ -85,50 +87,49 @@ def analyze_email(file_path):
     # STEP 4: Analyze SPF
 
     if spf == "fail":
-        risk_score += 25
+        email_score += 25
         findings.append("SPF authentication failed")
 
     elif spf == "softfail":
-        risk_score += 10
+        email_score += 10
         findings.append("SPF returned softfail")
 
     elif spf == "pass":
         observations.append("SPF authentication passed")
 
-    elif spf == "none":
-        observations.append("SPF result unavailable")
+    else:
+        observations.append("SPF result unavailable or not found")
 
     # STEP 5: Analyze DKIM
 
     if dkim == "fail":
-        risk_score += 15
+        email_score += 15
         findings.append("DKIM authentication failed")
 
     elif dkim == "pass":
         observations.append("DKIM authentication passed")
 
-    elif dkim == "none":
-        observations.append(
-            "No DKIM signature reported; investigate if relevant"
-        )
+    else:
+        observations.append("DKIM result unavailable or not found")
 
     # STEP 6: Analyze DMARC
 
     if dmarc == "fail":
-        risk_score += 20
+        email_score += 20
         findings.append("DMARC authentication failed")
 
     elif dmarc == "pass":
         observations.append("DMARC authentication passed")
 
-    elif dmarc == "none":
-        observations.append("DMARC result unavailable")
+    else:
+        observations.append("DMARC result unavailable or not found")
 
     # STEP 7: Compare sender and Return-Path
 
     if sender_domain and return_path_domain:
 
         if sender_domain != return_path_domain:
+
             observations.append(
                 "Sender and Return-Path domains differ"
             )
@@ -138,6 +139,7 @@ def analyze_email(file_path):
     url_domains = set()
 
     for url in urls:
+
         domain = urlparse(url).hostname
 
         if domain:
@@ -146,6 +148,7 @@ def analyze_email(file_path):
     for domain in sorted(url_domains):
 
         if sender_domain and domain != sender_domain:
+
             observations.append(
                 f"External URL domain detected: {domain}"
             )
@@ -164,36 +167,14 @@ def analyze_email(file_path):
     email_lower = email_data.lower()
 
     if any(word in email_lower for word in urgent_words):
-        risk_score += 10
+
+        email_score += 10
+
         findings.append(
             "Urgent or threatening language detected"
         )
 
-    # STEP 10: Limit score
-
-    risk_score = min(risk_score, 100)
-
-    # STEP 11: Classify risk
-
-    if risk_score >= 60:
-        classification = "HIGH REVIEW PRIORITY"
-        recommended_action = (
-            "Escalate for investigation and review."
-        )
-
-    elif risk_score >= 30:
-        classification = "MEDIUM REVIEW PRIORITY"
-        recommended_action = (
-            "Investigate the reported risk indicators."
-        )
-
-    else:
-        classification = "LOW REVIEW PRIORITY"
-        recommended_action = (
-            "No configured high-risk indicators detected."
-        )
-
-    # STEP 12: Collect threat intelligence
+    # STEP 10: Collect URL threat intelligence
 
     for url in urls:
 
@@ -209,23 +190,129 @@ def analyze_email(file_path):
 
         display_url_report(url, result)
 
-    # STEP 13: Build structured report data
+    # STEP 11: Calculate URL risk contribution
+
+    valid_url_scores = []
+
+    for report in url_reports:
+
+        result = report.get("result") or {}
+
+        if not isinstance(result, dict):
+            continue
+
+        if "error" in result:
+            continue
+
+        live = result.get("live_analysis") or {}
+
+        if not isinstance(live, dict):
+            continue
+
+        score = live.get("url_risk_score")
+
+        if (
+            isinstance(score, (int, float))
+            and not isinstance(score, bool)
+            and 0 <= score <= 100
+        ):
+
+            valid_url_scores.append(score)
+
+    if valid_url_scores:
+
+        highest_url_score = max(valid_url_scores)
+
+        # Only URLs with a score of 30 or higher
+        # contribute to the overall email risk score.
+
+        if highest_url_score >= 30:
+
+            url_contribution = round(
+                highest_url_score * 0.40
+            )
+
+        else:
+
+            url_contribution = 0
+
+        observations.append(
+            f"Highest URL risk score: {highest_url_score}/100"
+        )
+
+    else:
+
+        highest_url_score = None
+        url_contribution = 0
+
+        observations.append(
+            "URL threat intelligence score unavailable"
+        )
+
+    # STEP 12: Calculate final risk score
+
+    risk_score = min(
+        email_score + url_contribution,
+        100
+    )
+
+    # STEP 13: Classify risk
+
+    if risk_score >= 60:
+
+        classification = "HIGH REVIEW PRIORITY"
+
+        recommended_action = (
+            "Escalate for investigation. "
+            "Do not click suspicious links or provide credentials."
+        )
+
+    elif risk_score >= 30:
+
+        classification = "MEDIUM REVIEW PRIORITY"
+
+        recommended_action = (
+            "Investigate suspicious indicators before trusting "
+            "the email."
+        )
+
+    else:
+
+        classification = "LOW REVIEW PRIORITY"
+
+        recommended_action = (
+            "No configured high-risk indicators detected. "
+            "Low risk does not establish that the email is safe."
+        )
+
+    # STEP 14: Build structured report data
 
     report_data = {
+
         "report_type": "PhishGuard Email Security Analysis",
+
         "analyzed_file": file_path.name,
 
         "email_information": {
+
             "sender": sender or "Not found",
+
             "return_path": return_path or "Not found",
+
             "sender_domain": sender_domain,
+
             "return_path_domain": return_path_domain
+
         },
 
         "authentication": {
+
             "spf": spf,
+
             "dkim": dkim,
+
             "dmarc": dmarc
+
         },
 
         "extracted_urls": urls,
@@ -237,33 +324,58 @@ def analyze_email(file_path):
         "observations": observations,
 
         "risk_assessment": {
+
             "score": risk_score,
+
             "classification": classification,
-            "recommended_action": recommended_action
+
+            "recommended_action": recommended_action,
+
+            "email_indicator_score": email_score,
+
+            "url_risk_contribution": url_contribution,
+
+            "highest_url_risk_score": highest_url_score
+
         },
 
         "important_notes": [
-            "Email risk score does not include Phishunt's URL score.",
-            "Threat intelligence results are separate evidence.",
-            "No evidence does not mean the URL or email is safe."
+
+            "Final risk score combines email indicators and URL threat intelligence.",
+
+            "URL contribution uses the highest available URL risk score.",
+
+            "URL scores below 30 do not contribute to the final score.",
+
+            "Missing authentication results are not automatically treated as failures.",
+
+            "Sender and Return-Path domain differences are observations, not proof of phishing.",
+
+            "No evidence does not mean the URL or email is safe.",
+
+            "Automated risk scores do not replace manual investigation."
+
         ]
+
     }
 
-    # STEP 14: Display email report
+    # STEP 15: Display email report
 
     print("\n" + "=" * 48)
-    print("          PHISHGUARD v3.1 REPORT")
+    print("          PHISHGUARD v3.2 REPORT")
     print("=" * 48)
 
     print("\nAnalyzed File:", file_path.name)
 
     print("\nEmail Information")
     print("-" * 35)
+
     print("Sender:", sender or "Not found")
     print("Return-Path:", return_path or "Not found")
 
     print("\nAuthentication Results")
     print("-" * 35)
+
     print("SPF:", spf)
     print("DKIM:", dkim)
     print("DMARC:", dmarc)
@@ -272,38 +384,59 @@ def analyze_email(file_path):
     print("-" * 35)
 
     if urls:
+
         for url in urls:
             print(url)
+
     else:
+
         print("No URLs found")
 
     print("\n" + "=" * 48)
-    print("       URL THREAT INTELLIGENCE")
+    print("       EMAIL SECURITY ASSESSMENT")
     print("=" * 48)
-
-    if not urls:
-        print("No URLs available for investigation.")
 
     print("\nSecurity Findings")
     print("-" * 35)
 
     if findings:
+
         for finding in findings:
             print("[!] ", finding)
+
     else:
+
         print("No configured risk indicators detected")
 
     print("\nObservations")
     print("-" * 35)
 
     if observations:
+
         for observation in observations:
             print("[i] ", observation)
+
     else:
+
         print("No additional observations")
 
-    print("\nEmail Risk Assessment")
+    print("\nRisk Score Breakdown")
     print("-" * 35)
+
+    print("Email Indicator Score:", email_score, "/100")
+    print("URL Risk Contribution:", url_contribution, "/40")
+
+    if highest_url_score is not None:
+
+        print("Highest URL Risk:", highest_url_score, "/100")
+
+    else:
+
+        print("Highest URL Risk: Unavailable")
+
+    print("\nFinal Email Risk Assessment")
+    print("-" * 35)
+
     print("Risk Score:", risk_score, "/100")
     print("Classification:", classification)
 
@@ -319,7 +452,7 @@ def analyze_email(file_path):
     print("             ANALYSIS COMPLETED")
     print("=" * 48)
 
-    # STEP 15: Return structured data
+    # STEP 16: Return structured data
 
     return report_data
 

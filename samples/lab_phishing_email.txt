@@ -1,0 +1,19 @@
+From: Microsoft Account Security <security-alert@micros0ft-support.example>
+Return-Path: bounce@unknown-mailer.example
+Subject: URGENT: Your Microsoft Account Will Be Suspended!
+Date: 5 December 2026
+
+Dear User,
+
+We detected unusual activity on your Microsoft account.
+
+Your account access will be permanently suspended within 24 hours unless you verify your identity immediately.
+
+To prevent account suspension, click the link below:
+
+https://micros0ft-security.example/verify
+
+Failure to complete verification may result in permanent account restrictions.
+
+Thank you,
+Microsoft Security Team

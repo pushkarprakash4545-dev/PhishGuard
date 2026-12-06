@@ -4,6 +4,7 @@ from io import StringIO
 from contextlib import redirect_stdout
 from unittest.mock import patch
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from src.email_analyzer import analyze_email
 
@@ -71,10 +72,12 @@ class TestPhishGuard(unittest.TestCase):
         self.assertIn("LOW REVIEW PRIORITY", output)
         self.assertIn("SPF authentication passed", output)
         self.assertIn("DMARC authentication passed", output)
+
         self.assertNotIn(
             "[!]  External URL domain",
             output
         )
+
         self.assertNotIn(
             "[!]  Sender and Return-Path domains differ",
             output
@@ -89,6 +92,50 @@ class TestPhishGuard(unittest.TestCase):
             analyze_email(missing_file)
 
         self.assertIn("Email file not found", output.getvalue())
+
+    def test_fake_authentication_results_in_body(self):
+        """Authentication results in the email body must be ignored."""
+
+        fake_email = """From: attacker@example.com
+To: employee@example.com
+Subject: Security notification
+
+Authentication-Results: spf=pass; dkim=pass; dmarc=pass
+
+Your account requires immediate verification.
+"""
+
+        with TemporaryDirectory() as temp_dir:
+
+            email_path = Path(temp_dir) / "fake_auth_email.txt"
+            email_path.write_text(fake_email, encoding="utf-8")
+
+            output = StringIO()
+
+            with redirect_stdout(output):
+                analyze_email(email_path)
+
+            result = output.getvalue()
+
+            self.assertIn(
+                "SPF result unavailable or not found",
+                result
+            )
+
+            self.assertIn(
+                "DKIM result unavailable or not found",
+                result
+            )
+
+            self.assertIn(
+                "DMARC result unavailable or not found",
+                result
+            )
+
+            self.assertNotIn(
+                "SPF authentication passed",
+                result
+            )
 
 
 if __name__ == "__main__":
