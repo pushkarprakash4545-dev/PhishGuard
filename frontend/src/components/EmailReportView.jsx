@@ -10,11 +10,13 @@ import {
   Copy,
   CheckCircle2,
   Crosshair,
+  Paperclip,
+  ShieldAlert,
 } from "lucide-react";
 import { RiskGauge } from "./RiskGauge";
 import { AuthMatrix } from "./AuthMatrix";
 import { ThreatIntelCard } from "./ThreatIntelCard";
-import { getDownloadUrl } from "../api/client";
+import { downloadReportBlob } from "../api/client";
 import { defangUrl, formatTimestamp } from "../utils/security";
 
 export function EmailReportView({ report, savedFiles, reportId, onNotify }) {
@@ -28,6 +30,8 @@ export function EmailReportView({ report, savedFiles, reportId, onNotify }) {
   const notes = report.important_notes || [];
   const emailInfo = report.email_information || {};
   const extractedUrls = report.extracted_urls || [];
+  const attachments = report.attachments || [];
+  const spoofedLinks = report.spoofed_links || [];
 
   const activeReportId =
     reportId ||
@@ -56,6 +60,11 @@ export function EmailReportView({ report, savedFiles, reportId, onNotify }) {
       value: defangUrl(url),
       risk: "high",
     })),
+    ...attachments.map((att) => ({
+      type: `Attachment SHA-256 (${att.filename})`,
+      value: att.sha256,
+      risk: att.high_risk ? "high" : "neutral",
+    })),
   ].filter(Boolean);
 
   const handleCopyIocs = async () => {
@@ -68,9 +77,18 @@ export function EmailReportView({ report, savedFiles, reportId, onNotify }) {
     }
   };
 
+  const handleDownload = async (format) => {
+    if (!activeReportId) return;
+    try {
+      await downloadReportBlob(activeReportId, format);
+    } catch (err) {
+      onNotify?.(err.message || "Download failed.", "error");
+    }
+  };
+
   const pipelineStages = [
     "Header Extraction",
-    "SPF / DKIM / DMARC",
+    `MIME & Attachments (${attachments.length})`,
     `URL Intel (${extractedUrls.length})`,
     `Risk Score (${report.risk_assessment?.score ?? 0}/100)`,
   ];
@@ -123,22 +141,22 @@ export function EmailReportView({ report, savedFiles, reportId, onNotify }) {
           </button>
           {activeReportId && (
             <>
-              <a
+              <button
+                type="button"
                 className="btn-secondary"
-                href={getDownloadUrl(activeReportId, "json")}
-                download
+                onClick={() => handleDownload("json")}
               >
                 <Download size={14} />
                 <span>JSON</span>
-              </a>
-              <a
+              </button>
+              <button
+                type="button"
                 className="btn-secondary"
-                href={getDownloadUrl(activeReportId, "txt")}
-                download
+                onClick={() => handleDownload("txt")}
               >
                 <Download size={14} />
                 <span>TXT</span>
-              </a>
+              </button>
             </>
           )}
           <button
@@ -251,6 +269,76 @@ export function EmailReportView({ report, savedFiles, reportId, onNotify }) {
         </div>
       </div>
 
+      {spoofedLinks.length > 0 && (
+        <div className="card">
+          <div className="card-title">
+            <ShieldAlert size={16} color="var(--risk-high)" />
+            <span>Deceptive HTML Hyperlinks ({spoofedLinks.length})</span>
+          </div>
+          <div className="table-wrap">
+            <table className="ioc-table">
+              <thead>
+                <tr>
+                  <th>Visible Anchor Text</th>
+                  <th>Displayed Domain</th>
+                  <th>Actual Destination (Defanged)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {spoofedLinks.map((link, idx) => (
+                  <tr key={idx}>
+                    <td>{link.display_text}</td>
+                    <td className="mono">{link.display_domain}</td>
+                    <td className="mono" style={{ color: "var(--risk-high)" }}>
+                      {defangUrl(link.href)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {attachments.length > 0 && (
+        <div className="card">
+          <div className="card-title">
+            <Paperclip size={16} />
+            <span>MIME Attachments &amp; SHA-256 Forensics ({attachments.length})</span>
+          </div>
+          <div className="table-wrap">
+            <table className="ioc-table">
+              <thead>
+                <tr>
+                  <th>Filename</th>
+                  <th>MIME Type</th>
+                  <th>Size</th>
+                  <th>Risk</th>
+                  <th>SHA-256 Hash</th>
+                </tr>
+              </thead>
+              <tbody>
+                {attachments.map((att, idx) => (
+                  <tr key={`${att.sha256}-${idx}`}>
+                    <td className="mono">{att.filename}</td>
+                    <td className="mono">{att.content_type}</td>
+                    <td className="mono tabular">{att.size_bytes} B</td>
+                    <td>
+                      <span className={`badge ${att.high_risk ? "high" : "low"}`}>
+                        {att.high_risk ? "High-Risk Ext" : "Standard"}
+                      </span>
+                    </td>
+                    <td className="mono" style={{ wordBreak: "break-all" }}>
+                      {att.sha256}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
       {iocRows.length > 0 && (
         <div className="card">
           <div className="card-title">
@@ -268,7 +356,7 @@ export function EmailReportView({ report, savedFiles, reportId, onNotify }) {
               <tbody>
                 {iocRows.map((row, idx) => (
                   <tr key={`${row.type}-${idx}`}>
-                    <td style={{ width: 220 }}>
+                    <td style={{ width: 240 }}>
                       <span className={`badge ${row.risk}`}>{row.type}</span>
                     </td>
                     <td className="mono" style={{ wordBreak: "break-all" }}>

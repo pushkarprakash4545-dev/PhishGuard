@@ -137,6 +137,26 @@ Your account requires immediate verification.
                 result
             )
 
+    def test_mime_spoofed_link_and_attachment_hash(self):
+        """MIME HTML deceptive links and risky attachments should be detected and hashed."""
+
+        sample_path = SAMPLES / "phishing_mime_sample.eml"
+        with patch(
+            "src.email_analyzer.check_url",
+            return_value=MOCK_INTEL_RESPONSE,
+        ):
+            report = analyze_email(sample_path, verbose=False)
+
+        self.assertIsNotNone(report)
+        self.assertEqual(len(report["attachments"]), 1)
+        self.assertEqual(report["attachments"][0]["filename"], "invoice_update.ps1")
+        self.assertTrue(report["attachments"][0]["high_risk"])
+        self.assertEqual(len(report["attachments"][0]["sha256"]), 64)
+        self.assertEqual(len(report["spoofed_links"]), 1)
+        self.assertEqual(report["spoofed_links"][0]["display_domain"], "www.paypal.com")
+        self.assertIn("https://micros0ft-security.example/verify", report["extracted_urls"])
+        self.assertGreaterEqual(report["risk_assessment"]["score"], 85)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

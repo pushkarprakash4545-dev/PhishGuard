@@ -6,12 +6,20 @@ The project combines email security analysis with external threat intelligence t
 
 ## 🚀 Features
 
-### 1. Email Security Analysis
-- Extract sender and Return-Path information.
-- Analyze available SPF, DKIM, and DMARC authentication results from email headers.
-- Extract URLs from email content.
-- Identify suspicious email indicators.
-- Detect suspicious language and domain inconsistencies.
+### 1. Email & MIME Security Analysis
+- Extract sender, Subject, and Return-Path information.
+- Analyze available SPF, DKIM, and DMARC authentication results strictly from email headers (ignoring spoofed body headers).
+- Parse full `.eml` MIME multipart emails (decode `text/plain` and `text/html` bodies).
+- Detect deceptive HTML `<a href>` hyperlinks where visible display text spoofs a different domain.
+- Safely hash email attachments in memory (**SHA-256**) and flag high-risk executable/script/macro extensions.
+- Extract URLs from email content and HTML anchors.
+- Identify suspicious urgent language and domain inconsistencies.
+
+### 2. Full-Stack SOC Dashboard, Persistence & Security
+- **FastAPI REST Backend (`api/`)** with Pydantic validation and Swagger/OpenAPI docs (`/docs`).
+- **SQLite Persistence (`SQLAlchemy`)** storing scan reports, user accounts, security audit logs, and an indexed **IOC Explorer** (`sender`, `domain`, `url`, `sha256`).
+- **JWT Authentication & RBAC** (`analyst` and `admin` roles), PBKDF2-HMAC-SHA256 password hashing, per-IP sliding-window rate limiting, and defensive HTTP security headers.
+- **React + Vite SOC UI (`frontend/`)** with Dark/Light themes, risk gauges, analytics charts, defanged IOC tables, Phishunt signal heatmaps, and print-ready PDF briefs.
 
 ### 2. URL Threat Intelligence
 - Investigate URLs using the Phishunt threat intelligence API.
@@ -38,8 +46,9 @@ The project combines email security analysis with external threat intelligence t
 ## 🛠️ Technologies Used
 
 - Python (standard-library core scanner)
-- FastAPI & Pydantic (REST API & OpenAPI docs)
+- FastAPI, Pydantic, SQLAlchemy & PyJWT (REST API, SQLite ORM, JWT RBAC)
 - React & Vite (SOC Analyst Web Dashboard)
+- Docker & GitHub Actions CI
 - Regular Expressions
 - JSON
 - HTTP requests using Python standard library
@@ -169,21 +178,30 @@ The URL scanner validates the input and queries the Phishunt threat intelligence
 pip install -r requirements-api.txt
 ```
 
-2. Start the FastAPI backend (with interactive OpenAPI docs at `http://127.0.0.1:8000/docs`):
-
-```powershell
-uvicorn api.app:app --reload --port 8000
-```
-
-3. In a second terminal, start the React frontend dev server (`http://localhost:5173`):
+2. Build the React frontend (first time or after editing `frontend/`):
 
 ```powershell
 cd frontend
 npm install
-npm run dev
+npm run build
+cd ..
 ```
 
-*(Alternatively, after running `npm run build` in `frontend/`, FastAPI serves the production build directly at `http://127.0.0.1:8000`.)*
+3. Start the PhishGuard server (`http://127.0.0.1:8000`, OpenAPI docs at `http://127.0.0.1:8000/docs`):
+
+```powershell
+uvicorn api.app:app --port 8000
+```
+
+Local demo accounts seeded on first startup (override via `PHISHGUARD_DEMO_ANALYST_PASS` / `PHISHGUARD_DEMO_ADMIN_PASS`):
+- **Analyst**: `analyst` / `Analyst@123!` (scan emails/URLs, view reports & IOCs)
+- **Admin**: `admin` / `Admin@123!` (full access including deleting reports & viewing `/api/audit`)
+
+### Run with Docker
+
+```bash
+docker compose up --build
+```
 
 ### Generated Reports
 

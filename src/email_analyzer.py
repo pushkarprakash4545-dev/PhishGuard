@@ -1,6 +1,8 @@
 
+import hashlib
 import re
 import sys
+from html.parser import HTMLParser
 from pathlib import Path
 from email.utils import parseaddr
 from email import policy
@@ -11,6 +13,149 @@ try:
     from .threat_intel import check_url, display_url_report
 except ImportError:
     from threat_intel import check_url, display_url_report
+
+
+HIGH_RISK_ATTACHMENT_EXTENSIONS = {
+    ".exe", ".scr", ".bat", ".cmd", ".ps1", ".vbs", ".vbe",
+    ".js", ".jse", ".wsf", ".hta", ".msi", ".iso", ".img",
+    ".dll", ".xlsm", ".docm", ".pptm", ".zip", ".rar", ".7z",
+}
+
+
+class _AnchorLinkExtractor(HTMLParser):
+    """Extract <a href="..."> elements and their visible anchor text from HTML."""
+
+    def __init__(self):
+        super().__init__()
+        self.links = []
+        self._current_href = None
+        self._text_parts = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag.lower() == "a":
+            attr_map = dict(attrs)
+            href = attr_map.get("href")
+            if href:
+                self._current_href = href.strip()
+                self._text_parts = []
+
+    def handle_data(self, data):
+        if self._current_href is not None:
+            self._text_parts.append(data)
+
+    def handle_endtag(self, tag):
+        if tag.lower() == "a" and self._current_href is not None:
+            visible_text = " ".join("".join(self._text_parts).split())
+            self.links.append((self._current_href, visible_text))
+            self._current_href = None
+            self._text_parts = []
+
+
+def _extract_visible_domain(text):
+    """Return a domain if anchor visible text appears to display a URL or hostname."""
+    if not text:
+        return None
+    url_match = re.search(r"https?://[^\s<>\"']+", text, re.IGNORECASE)
+    if url_match:
+        parsed = urlparse(url_match.group(0))
+        return parsed.hostname.lower() if parsed.hostname else None
+    domain_match = re.fullmatch(
+        r"(?:www\.)?([a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)+)",
+        text.strip(),
+    )
+    if domain_match:
+        return domain_match.group(0).lower()
+    return None
+
+
+def extract_mime_forensics(email_data):
+    """
+    Parse MIME parts to decode plain/HTML bodies, inspect <a href> links
+    for display-text spoofing, and safely hash attachments in memory.
+    """
+    cleaned = email_data.lstrip("\ufeff")
+    lines = cleaned.splitlines()
+    while lines and not lines[0].strip():
+        lines.pop(0)
+    normalized = "\n".join(lines)
+
+    message = Parser(policy=policy.default).parsestr(normalized)
+
+    decoded_texts = []
+    html_urls = []
+    spoofed_links = []
+    attachments = []
+
+    parts = message.walk() if message.is_multipart() else [message]
+    for part in parts:
+        if part.is_multipart():
+            continue
+
+        disposition = (part.get_content_disposition() or "").lower()
+        filename = part.get_filename()
+        content_type = (part.get_content_type() or "application/octet-stream").lower()
+
+        if disposition == "attachment" or filename:
+            safe_name = Path(filename).name if filename else "unnamed_attachment"
+            payload = part.get_payload(decode=True)
+            if payload is None:
+                raw_payload = part.get_payload()
+                payload = (
+                    raw_payload.encode("utf-8", errors="replace")
+                    if isinstance(raw_payload, str)
+                    else b""
+                )
+            sha256_hash = hashlib.sha256(payload).hexdigest()
+            ext = Path(safe_name).suffix.lower()
+            attachments.append({
+                "filename": safe_name,
+                "content_type": content_type,
+                "size_bytes": len(payload),
+                "sha256": sha256_hash,
+                "high_risk": ext in HIGH_RISK_ATTACHMENT_EXTENSIONS,
+            })
+            continue
+
+        if content_type in ("text/plain", "text/html"):
+            try:
+                body_text = part.get_content()
+            except Exception:
+                raw_bytes = part.get_payload(decode=True) or b""
+                body_text = raw_bytes.decode("utf-8", errors="replace")
+
+            if isinstance(body_text, bytes):
+                body_text = body_text.decode("utf-8", errors="replace")
+
+            if body_text:
+                decoded_texts.append(body_text)
+
+            if content_type == "text/html" and body_text:
+                extractor = _AnchorLinkExtractor()
+                extractor.feed(body_text)
+                for href, visible_text in extractor.links:
+                    parsed_href = urlparse(href)
+                    if parsed_href.scheme.lower() in ("http", "https") and parsed_href.hostname:
+                        html_urls.append(href)
+                        actual_domain = parsed_href.hostname.lower()
+                        visible_domain = _extract_visible_domain(visible_text)
+                        if (
+                            visible_domain
+                            and visible_domain != actual_domain
+                            and not actual_domain.endswith("." + visible_domain)
+                        ):
+                            spoofed_links.append({
+                                "display_text": visible_text,
+                                "href": href,
+                                "display_domain": visible_domain,
+                                "actual_domain": actual_domain,
+                            })
+
+    return {
+        "decoded_body_text": "\n".join(decoded_texts),
+        "html_urls": list(dict.fromkeys(html_urls)),
+        "spoofed_links": spoofed_links,
+        "attachments": attachments,
+    }
 
 
 def extract_field(pattern, text):
@@ -127,19 +272,25 @@ def analyze_email_content(email_data, source_name="email_input.txt", verbose=Tru
         else None
     )
 
-    # STEP 2: Extract unique URLs
+    # STEP 2: Parse MIME bodies, attachments, and unique URLs
+
+    mime_forensics = extract_mime_forensics(email_data)
+    decoded_body = mime_forensics["decoded_body_text"]
+    analysis_text = f"{email_data}\n{decoded_body}" if decoded_body else email_data
 
     extracted_urls = re.findall(
         r"https?://[^\s<>\"']+",
-        email_data
+        analysis_text
     )
 
     extracted_urls = [
         url.rstrip(".,;:!?)")
         for url in extracted_urls
-    ]
+    ] + mime_forensics["html_urls"]
 
     urls = list(dict.fromkeys(extracted_urls))
+    attachments = mime_forensics["attachments"]
+    spoofed_links = mime_forensics["spoofed_links"]
 
     # STEP 3: Initialize assessment
 
@@ -219,7 +370,7 @@ def analyze_email_content(email_data, source_name="email_input.txt", verbose=Tru
                 f"External URL domain detected: {domain}"
             )
 
-    # STEP 9: Detect urgent language
+    # STEP 9: Detect urgent language, deceptive HTML links, and risky attachments
 
     urgent_words = [
         "urgent",
@@ -230,7 +381,7 @@ def analyze_email_content(email_data, source_name="email_input.txt", verbose=Tru
         "failure to verify"
     ]
 
-    email_lower = email_data.lower()
+    email_lower = analysis_text.lower()
 
     if any(word in email_lower for word in urgent_words):
 
@@ -238,6 +389,24 @@ def analyze_email_content(email_data, source_name="email_input.txt", verbose=Tru
 
         findings.append(
             "Urgent or threatening language detected"
+        )
+
+    if spoofed_links:
+        email_score += 15
+        findings.append(
+            f"Deceptive hyperlink detected ({len(spoofed_links)} link(s) mask destination domain)"
+        )
+
+    high_risk_attachments = [att for att in attachments if att.get("high_risk")]
+    if high_risk_attachments:
+        email_score += 15
+        names = ", ".join(att["filename"] for att in high_risk_attachments)
+        findings.append(
+            f"Suspicious attachment extension detected: {names}"
+        )
+    elif attachments:
+        observations.append(
+            f"Email contains {len(attachments)} attachment(s) hashed for IOC inspection"
         )
 
     # STEP 10: Collect URL threat intelligence
@@ -386,6 +555,10 @@ def analyze_email_content(email_data, source_name="email_input.txt", verbose=Tru
         },
 
         "extracted_urls": urls,
+
+        "attachments": attachments,
+
+        "spoofed_links": spoofed_links,
 
         "threat_intelligence": url_reports,
 

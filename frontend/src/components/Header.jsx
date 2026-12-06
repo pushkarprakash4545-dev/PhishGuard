@@ -3,9 +3,12 @@ import {
   MailSearch,
   Globe,
   FolderClock,
+  Crosshair,
+  ScrollText,
   Sun,
   Moon,
   ExternalLink,
+  LogOut,
 } from "lucide-react";
 
 export function Header({
@@ -15,6 +18,8 @@ export function Header({
   onToggleTheme,
   apiStatus,
   reportsCount,
+  user,
+  onLogout,
 }) {
   return (
     <header className="topbar">
@@ -26,10 +31,10 @@ export function Header({
           <div>
             <div className="brand-title">
               <span>PhishGuard</span>
-              <span className="brand-version">SOC v3.2</span>
+              <span className="brand-version">SOC v3.3</span>
             </div>
             <div className="brand-subtitle">
-              Email Forensics &amp; URL Threat Intelligence
+              MIME Forensics · Threat Intel · RBAC
             </div>
           </div>
         </div>
@@ -40,7 +45,7 @@ export function Header({
             className={`nav-tab ${activeTab === "email" ? "active" : ""}`}
             onClick={() => onTabChange("email")}
           >
-            <MailSearch size={16} />
+            <MailSearch size={15} />
             <span>Email Scanner</span>
           </button>
           <button
@@ -48,18 +53,36 @@ export function Header({
             className={`nav-tab ${activeTab === "url" ? "active" : ""}`}
             onClick={() => onTabChange("url")}
           >
-            <Globe size={16} />
-            <span>URL Threat Intel</span>
+            <Globe size={15} />
+            <span>URL Intel</span>
           </button>
           <button
             type="button"
             className={`nav-tab ${activeTab === "reports" ? "active" : ""}`}
             onClick={() => onTabChange("reports")}
           >
-            <FolderClock size={16} />
-            <span>Report History</span>
+            <FolderClock size={15} />
+            <span>History</span>
             <span className="tab-count">{reportsCount}</span>
           </button>
+          <button
+            type="button"
+            className={`nav-tab ${activeTab === "iocs" ? "active" : ""}`}
+            onClick={() => onTabChange("iocs")}
+          >
+            <Crosshair size={15} />
+            <span>IOC Index</span>
+          </button>
+          {user?.role === "admin" && (
+            <button
+              type="button"
+              className={`nav-tab ${activeTab === "audit" ? "active" : ""}`}
+              onClick={() => onTabChange("audit")}
+            >
+              <ScrollText size={15} />
+              <span>Audit Log</span>
+            </button>
+          )}
         </nav>
 
         <div className="topbar-actions">
@@ -67,7 +90,7 @@ export function Header({
             className="status-pill"
             title={
               apiStatus === "online"
-                ? "FastAPI backend connected"
+                ? "FastAPI + SQLite connected"
                 : "Backend API unreachable"
             }
           >
@@ -76,8 +99,20 @@ export function Header({
                 apiStatus === "online" ? "online" : "offline"
               }`}
             />
-            <span>API {apiStatus === "online" ? "Online" : "Offline"}</span>
+            <span>{apiStatus === "online" ? "Online" : "Offline"}</span>
           </div>
+
+          {user && (
+            <div className="status-pill" title={`Signed in as ${user.username}`}>
+              <span className="mono">{user.username}</span>
+              <span
+                className={`badge ${user.role === "admin" ? "high" : "info"}`}
+                style={{ fontSize: "0.64rem", padding: "1px 6px" }}
+              >
+                {user.role}
+              </span>
+            </div>
+          )}
 
           <a
             href="/docs"
@@ -98,8 +133,18 @@ export function Header({
             title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
           >
             {theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}
-            <span>{theme === "dark" ? "Light" : "Dark"}</span>
           </button>
+
+          {user && (
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={onLogout}
+              title="Sign out"
+            >
+              <LogOut size={14} />
+            </button>
+          )}
         </div>
       </div>
     </header>

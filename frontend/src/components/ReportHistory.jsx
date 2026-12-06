@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import {
   deleteReport,
-  getDownloadUrl,
+  downloadReportBlob,
   getReport,
 } from "../api/client";
 import {
@@ -20,7 +20,7 @@ import {
 import { EmailReportView } from "./EmailReportView";
 import { SocAnalytics } from "./SocAnalytics";
 
-export function ReportHistory({ reports, loading, onRefresh, onNotify }) {
+export function ReportHistory({ reports, loading, onRefresh, onNotify, user }) {
   const [search, setSearch] = useState("");
   const [priorityFilter, setPriorityFilter] = useState("ALL");
   const [sortBy, setSortBy] = useState("newest");
@@ -28,6 +28,8 @@ export function ReportHistory({ reports, loading, onRefresh, onNotify }) {
   const [selectedId, setSelectedId] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [error, setError] = useState("");
+
+  const isAdmin = user?.role === "admin";
 
   const handleOpenReport = async (reportId) => {
     setDetailLoading(true);
@@ -40,6 +42,15 @@ export function ReportHistory({ reports, loading, onRefresh, onNotify }) {
       setError(err.message || "Failed to load report.");
     } finally {
       setDetailLoading(false);
+    }
+  };
+
+  const handleDownload = async (event, reportId, format) => {
+    event.stopPropagation();
+    try {
+      await downloadReportBlob(reportId, format);
+    } catch (err) {
+      onNotify?.(err.message || "Download failed.", "error");
     }
   };
 
@@ -104,7 +115,7 @@ export function ReportHistory({ reports, loading, onRefresh, onNotify }) {
     .sort((a, b) => {
       if (sortBy === "highest") return (b.score || 0) - (a.score || 0);
       if (sortBy === "lowest") return (a.score || 0) - (b.score || 0);
-      return 0; // API already returns newest first
+      return 0;
     });
 
   return (
@@ -113,8 +124,7 @@ export function ReportHistory({ reports, loading, onRefresh, onNotify }) {
         <div>
           <h1 className="section-title">SOC Analytics &amp; Report History</h1>
           <p className="section-desc">
-            Threat metrics, authentication health, and persisted reports from{" "}
-            <span className="mono">reports/</span>.
+            Threat metrics, authentication health, and SQLite-indexed reports.
           </p>
         </div>
 
@@ -271,36 +281,38 @@ export function ReportHistory({ reports, loading, onRefresh, onNotify }) {
                     </td>
                     <td onClick={(e) => e.stopPropagation()}>
                       <div style={{ display: "flex", gap: 6 }}>
-                        <a
+                        <button
+                          type="button"
                           className="btn-secondary"
                           style={{ padding: "5px 8px", fontSize: "0.75rem" }}
-                          href={getDownloadUrl(item.id, "json")}
-                          download
+                          onClick={(e) => handleDownload(e, item.id, "json")}
                           title="Download JSON"
                         >
                           <Download size={13} />
                           <span>JSON</span>
-                        </a>
+                        </button>
                         {item.txt_filename && (
-                          <a
+                          <button
+                            type="button"
                             className="btn-secondary"
                             style={{ padding: "5px 8px", fontSize: "0.75rem" }}
-                            href={getDownloadUrl(item.id, "txt")}
-                            download
+                            onClick={(e) => handleDownload(e, item.id, "txt")}
                             title="Download TXT"
                           >
                             <Download size={13} />
                             <span>TXT</span>
-                          </a>
+                          </button>
                         )}
-                        <button
-                          type="button"
-                          className="btn-danger"
-                          onClick={(e) => handleDelete(e, item.id)}
-                          title="Delete report"
-                        >
-                          <Trash2 size={13} />
-                        </button>
+                        {isAdmin && (
+                          <button
+                            type="button"
+                            className="btn-danger"
+                            onClick={(e) => handleDelete(e, item.id)}
+                            title="Delete report (Admin)"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

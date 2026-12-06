@@ -40,6 +40,23 @@ def generate_txt_report(data, output_path):
     else:
         lines.append("No URLs found")
 
+    attachments = data.get("attachments") or []
+    if attachments:
+        lines.extend(["", "ATTACHMENTS (SHA-256)", "-" * 40])
+        for att in attachments:
+            risk_tag = " [HIGH RISK]" if att.get("high_risk") else ""
+            lines.append(
+                f"{att.get('filename')} ({att.get('size_bytes', 0)} bytes){risk_tag} | SHA-256: {att.get('sha256')}"
+            )
+
+    spoofed_links = data.get("spoofed_links") or []
+    if spoofed_links:
+        lines.extend(["", "DECEPTIVE HYPERLINKS", "-" * 40])
+        for link in spoofed_links:
+            lines.append(
+                f"Displayed: {link.get('display_domain')} -> Actual: {link.get('href')}"
+            )
+
     lines.extend([
         "",
         "THREAT INTELLIGENCE",

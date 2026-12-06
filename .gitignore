@@ -22,9 +22,11 @@ env/
 .DS_Store
 Thumbs.db
 
-# Generated reports
+# Generated reports and local SQLite database
 reports/*
 !reports/.gitkeep
+data/*.db
+data/*.sqlite*
 
 # Test and coverage files
 .coverage

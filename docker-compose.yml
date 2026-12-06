@@ -1,0 +1,12 @@
+services:
+  phishguard:
+    build: .
+    container_name: phishguard-soc
+    ports:
+      - "8000:8000"
+    environment:
+      - PHISHGUARD_JWT_SECRET=${PHISHGUARD_JWT_SECRET:-change-me-in-production-secret-key}
+    volumes:
+      - ./data:/app/data
+      - ./reports:/app/reports
+    restart: unless-stopped

@@ -1,0 +1,27 @@
+From: PayPal Security <alerts@paypa1-notice.example>
+Return-Path: <bounce@mailer-unknown.example>
+Subject: URGENT: Invoice Verification Required Immediately
+Authentication-Results: mx.example.com; spf=fail; dkim=none; dmarc=fail
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="PG_BOUNDARY_01"
+
+--PG_BOUNDARY_01
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+
+<html>
+  <body>
+    <p>Dear Customer,</p>
+    <p>Your account requires urgent verification to avoid suspension.</p>
+    <p>Click here to review: <a href="https://micros0ft-security.example/verify">https://www.paypal.com/security</a></p>
+  </body>
+</html>
+
+--PG_BOUNDARY_01
+Content-Type: application/octet-stream; name="invoice_update.ps1"
+Content-Disposition: attachment; filename="invoice_update.ps1"
+Content-Transfer-Encoding: base64
+
+V3JpdGUtSG9zdCAiU2ltdWxhdGVkIGxhYiBhdHRhY2htZW50IGZvciBoYXNoaW5nIg==
+
+--PG_BOUNDARY_01--
