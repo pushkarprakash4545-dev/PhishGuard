@@ -1,8 +1,24 @@
-# 🛡️ PhishGuard – Email & URL Security Scanner
+# 🛡️ PhishGuard – Full-Stack Email Forensics & URL Threat Intelligence Platform
 
-PhishGuard is a Python-based cybersecurity project designed to analyze suspicious emails and URLs, identify potential phishing indicators, assess security risks, and generate detailed security reports.
+[![PhishGuard CI](https://github.com/pushkarprakash4545-dev/PhishGuard/actions/workflows/ci.yml/badge.svg)](https://github.com/pushkarprakash4545-dev/PhishGuard/actions/workflows/ci.yml)
 
-The project combines email security analysis with external threat intelligence to help users investigate potentially malicious emails and links.
+**Live Demo:** https://phishguard-gws4.onrender.com  
+**Live Swagger API Docs:** https://phishguard-gws4.onrender.com/docs
+
+*(Hosted on Render's free tier—first load after inactivity may take ~30–50 seconds. Use the 1-click **Demo Analyst** or **Demo Admin** sign-in buttons on the login screen.)*
+
+PhishGuard is a full-stack cybersecurity web application and CLI security scanner designed to analyze suspicious `.txt` and `.eml` emails, detect phishing indicators and deceptive HTML links, compute in-memory attachment SHA-256 hashes, query external URL threat intelligence, and manage indexed IOCs with role-based access control.
+
+## 🏗️ System Architecture
+
+```mermaid
+flowchart LR
+    UI["React + Vite SOC UI"] -->|"JWT Bearer + HTTPS"| API["FastAPI REST API + Rate Limiter + RBAC"]
+    API --> Core["Email & MIME Forensics Engine (src/)"]
+    Core -->|"Header-Only Auth + SHA-256"| DB["SQLite + SQLAlchemy (Reports, IOCs, Audit Log)"]
+    Core -->|"Passive URL Check"| Intel["Phishunt Threat Intel API"]
+    API --> Reports["JSON / TXT Reports (reports/)"]
+```
 
 ## 🚀 Features
 
@@ -21,14 +37,14 @@ The project combines email security analysis with external threat intelligence t
 - **JWT Authentication & RBAC** (`analyst` and `admin` roles), PBKDF2-HMAC-SHA256 password hashing, per-IP sliding-window rate limiting, and defensive HTTP security headers.
 - **React + Vite SOC UI (`frontend/`)** with Dark/Light themes, risk gauges, analytics charts, defanged IOC tables, Phishunt signal heatmaps, and print-ready PDF briefs.
 
-### 2. URL Threat Intelligence
+### 3. URL Threat Intelligence
 - Investigate URLs using the Phishunt threat intelligence API.
 - Retrieve available threat intelligence information.
 - Evaluate URL risk indicators.
 - Display threat intelligence findings and confidence levels.
 - Identify URLs with available malicious activity evidence.
 
-### 3. Risk Assessment
+### 4. Risk Assessment
 - Evaluate suspicious email indicators.
 - Calculate email risk scores.
 - Retrieve separate URL risk assessments.
@@ -37,11 +53,11 @@ The project combines email security analysis with external threat intelligence t
 
 **Note:** Email risk scoring and external URL threat intelligence are reported separately. URL risk information may also contribute to the overall email risk score according to the configured scoring logic.
 
-### 4. Security Reports
+### 5. Security Reports
 - Generate TXT security reports.
 - Generate structured JSON reports.
-- Save reports locally for further analysis.
-- Include email information, authentication results, and risk assessments.
+- Print / export PDF executive briefs from the SOC UI.
+- Include email information, authentication results, MIME attachments, deceptive links, and risk assessments.
 
 ## 🛠️ Technologies Used
 
@@ -249,15 +265,16 @@ Run the automated test suite:
 python -m unittest discover -s tests -v
 ```
 
-**Latest verified test results: 16/16 tests passed.**
+**Latest verified test results: 23/23 tests passed** (run via `python -m unittest discover -s tests -v`).
 
 The test suite covers:
 
-- Legitimate and suspicious email analysis.
-- Email authentication checks.
-- Authentication-like text in the email body being ignored.
-- URL threat intelligence.
-- Email scanning workflows.
+- Legitimate, suspicious, and multipart MIME (`.eml`) email analysis.
+- HTML `<a href>` deceptive hyperlink detection and attachment SHA-256 hashing.
+- Email authentication checks and ignoring forged body headers.
+- URL validation, Phishunt threat intelligence, API errors, and network failures.
+- TXT and JSON report generation.
+- FastAPI endpoints, SQLite persistence, IOC indexing, JWT RBAC, path-traversal protection, security headers, and rate limiting.
 - URL scanning workflows.
 - API error handling.
 - Network failure handling.
